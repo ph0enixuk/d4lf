@@ -24,6 +24,9 @@ def test_local_prefs_returns_most_recent_candidate(monkeypatch, tmp_path) -> Non
     prefs = documents / "LocalPrefs.txt"
     prefs.write_text("prefs", encoding="utf-8")
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(
+        "src.app.startup.get_settings", lambda: SimpleNamespace(general=SimpleNamespace(local_prefs_path=""))
+    )
 
     assert get_d4_local_prefs_file() == prefs
 

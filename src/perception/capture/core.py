@@ -55,6 +55,7 @@ class Cam:
                 and self.window_roi["height"] == height
             ):
                 return
+            self.window_offset_set = False
             self.res_key = f"{width}x{height}"
             self.res_p = f"{height}p"
             self.window_roi["top"] = offset_y
@@ -69,8 +70,8 @@ class Cam:
                 self.window_roi["top"] + 10,
                 self.window_roi["top"] + self.window_roi["height"] - 10,
             )
-            self.window_offset_set = True
             self._window_generation += 1
+            generation = self._window_generation
             self.last_grab = None
             self.cached_img = None
             res_key = self.res_key
@@ -78,12 +79,15 @@ class Cam:
         LOGGER.debug(f"Found Window Res: {res_key}")
 
         get_ui_coordinates().set_resolution(res_key)
+        with cached_img_lock:
+            if self._window_generation == generation:
+                self.window_offset_set = True
         if width / height < 16 / 10:
             LOGGER.warning("Aspect ratio is too narrow, please use a wider window. At least 16/10")
 
     def reset_window_position(self) -> None:
         with cached_img_lock:
-            if not self.window_offset_set:
+            if not self.window_offset_set and not self.window_roi["width"] and not self.window_roi["height"]:
                 return
             self.window_offset_set = False
             self.window_roi = {"top": 0, "left": 0, "width": 0, "height": 0}
@@ -97,7 +101,8 @@ class Cam:
         LOGGER.info("Diablo IV window was closed; waiting for a new window.")
 
     def is_offset_set(self) -> bool:
-        return self.window_offset_set
+        with cached_img_lock:
+            return self.window_offset_set
 
     def grab(self, force_new: bool = False) -> np.ndarray:
         waiting_for_window = False
