@@ -32,6 +32,9 @@ class TestGeneralModel:
     def test_profiles_empty_entries_are_removed(self) -> None:
         assert GeneralModel(profiles="alpha, , beta,   ,").profiles == ["alpha", "beta"]
 
+    def test_local_prefs_path_defaults_to_automatic_detection(self) -> None:
+        assert GeneralModel().local_prefs_path == ""
+
     def test_check_chest_tabs_parses_one_based_text_and_keeps_zero_based_lists(self) -> None:
         assert GeneralModel(check_chest_tabs=[0, 2]).check_chest_tabs == [0, 2]
         assert GeneralModel(check_chest_tabs="3, 1").check_chest_tabs == [0, 2]

@@ -19,6 +19,20 @@ def test_set_value_validates_and_persists(isolated_ini_loader: IniConfigLoaderTy
     assert "max_stash_tabs = 6" in (isolated_ini_loader.user_dir / PARAMS_INI).read_text(encoding="utf-8")
 
 
+def test_local_prefs_path_persists_and_reloads(isolated_ini_loader: IniConfigLoaderType, tmp_path) -> None:
+    selected_path = str(tmp_path / "Diablo IV" / "LocalPrefs.txt")
+    store = SettingsStore()
+
+    result = store.set_value(isolated_ini_loader.general, "general", "local_prefs_path", selected_path)
+    isolated_ini_loader.load(notify=False)
+
+    assert result.success is True
+    assert isolated_ini_loader.general.local_prefs_path == selected_path
+    assert f"local_prefs_path = {selected_path}" in (isolated_ini_loader.user_dir / PARAMS_INI).read_text(
+        encoding="utf-8"
+    )
+
+
 def test_set_value_reports_validation_failure_and_preserves_previous_value(
     isolated_ini_loader: IniConfigLoaderType,
 ) -> None:

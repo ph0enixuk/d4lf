@@ -79,7 +79,11 @@ def check_for_proper_tts_configuration() -> None:
         )
         return
 
-    prefs = local_prefs.read_text(encoding="utf-8")
+    try:
+        prefs = local_prefs.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        LOGGER.error("Unable to read Diablo 4 LocalPrefs.txt at %s: %s", local_prefs, error)
+        return
     if 'UseScreenReader "1"' not in prefs:
         LOGGER.error(
             f"Use Screen Reader is not enabled in Accessibility Settings in D4. No items will be read. Read more about initial setup here: {SETUP_INSTRUCTIONS_URL}"
@@ -95,6 +99,9 @@ def check_for_proper_tts_configuration() -> None:
 
 
 def get_d4_local_prefs_file() -> Path | None:
+    configured_path = get_settings().general.local_prefs_path
+    if configured_path:
+        return Path(configured_path).expanduser()
     candidates = [
         Path.home() / documents / "Diablo IV" / "LocalPrefs.txt"
         for documents in ("Documents", "OneDrive/Documents", "OneDrive/MyDocuments")

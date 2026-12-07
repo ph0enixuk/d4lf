@@ -1,6 +1,9 @@
-import pytest
-from PyQt6.QtWidgets import QLineEdit, QMessageBox
+from pathlib import Path
 
+import pytest
+from PyQt6.QtWidgets import QLineEdit, QMessageBox, QPushButton
+
+from src.app.startup import get_d4_local_prefs_file
 from src.settings import SettingsCategory
 from src.settings.tab import ConfigTab
 from src.settings.widgets import QChestTabWidget
@@ -15,6 +18,46 @@ def tab(qapp, isolated_ini_loader):
 
 def test_config_tab_can_be_constructed(tab: ConfigTab) -> None:
     assert tab.nav_list.count() > 0
+
+
+def test_local_prefs_browse_selection_saves_path(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
+    selected_path = str(tmp_path / "LocalPrefs.txt")
+    control = tab.rows["general", "local_prefs_path"].control
+    monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: (selected_path, ""))
+
+    next(button for button in control.findChildren(QPushButton) if button.text() == "Browse").click()
+
+    assert isolated_ini_loader.general.local_prefs_path == selected_path
+    assert control.path_input.text() == selected_path
+
+
+def test_local_prefs_browse_cancel_keeps_existing_path(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
+    existing_path = str(tmp_path / "existing" / "LocalPrefs.txt")
+    tab.save(isolated_ini_loader.general, "general", "local_prefs_path", existing_path)
+    control = tab.rows["general", "local_prefs_path"].control
+    control.path_input.setText(existing_path)
+    monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: ("", ""))
+
+    next(button for button in control.findChildren(QPushButton) if button.text() == "Browse").click()
+
+    assert isolated_ini_loader.general.local_prefs_path == existing_path
+    assert control.path_input.text() == existing_path
+
+
+def test_clearing_local_prefs_path_restores_automatic_detection(
+    tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path
+) -> None:
+    automatic_path = tmp_path / "Documents" / "Diablo IV" / "LocalPrefs.txt"
+    automatic_path.parent.mkdir(parents=True)
+    automatic_path.write_text("automatic", encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    tab.save(isolated_ini_loader.general, "general", "local_prefs_path", str(tmp_path / "manual.txt"))
+    control = tab.rows["general", "local_prefs_path"].control
+    control.path_input.clear()
+    control.path_input.editingFinished.emit()
+
+    assert isolated_ini_loader.general.local_prefs_path == ""
+    assert get_d4_local_prefs_file() == automatic_path
 
 
 def test_loot_filter_override_switches_explain_mythic_behavior(tab: ConfigTab) -> None:

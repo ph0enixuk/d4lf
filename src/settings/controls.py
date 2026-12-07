@@ -1,10 +1,12 @@
 import enum
 import subprocess
 import sys
+from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from PyQt6.QtCore import QCoreApplication, QSignalBlocker
-from PyQt6.QtWidgets import QCheckBox, QLineEdit, QMessageBox, QSpinBox, QWidget
+from PyQt6.QtWidgets import QCheckBox, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QSpinBox, QWidget
 
 from src.desktop.widgets import CheckmarkCheckBox, IgnoreScrollWheelComboBox
 from src.settings import GeneralModel, MoveItemsType
@@ -18,12 +20,48 @@ if TYPE_CHECKING:
 MAX_SEGMENTED_CONTROL_OPTIONS = 3
 
 
+class LocalPrefsPathControl(QWidget):
+    def __init__(self, value: str, save_value: SaveSettingCallback) -> None:
+        super().__init__()
+        self._save_value = save_value
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.path_input = QLineEdit(value)
+        self.path_input.setPlaceholderText("Automatically detect LocalPrefs.txt")
+        self.path_input.editingFinished.connect(lambda: self._save_value(self.path_input.text()))
+        layout.addWidget(self.path_input, stretch=1)
+        browse_button = QPushButton("Browse")
+        browse_button.clicked.connect(self._browse)
+        layout.addWidget(browse_button)
+
+    def _browse(self) -> None:
+        configured_path = Path(self.path_input.text()) if self.path_input.text() else None
+        if configured_path is not None and configured_path.parent.is_dir():
+            start_directory = configured_path.parent
+        else:
+            documents = (Path.home() / name for name in ("Documents", "OneDrive/Documents", "OneDrive/MyDocuments"))
+            start_directory = next((path for path in documents if path.is_dir()), Path.home())
+        selected_path, _ = QFileDialog.getOpenFileName(
+            self, "Select Diablo IV LocalPrefs.txt", str(start_directory), "LocalPrefs.txt (LocalPrefs.txt)"
+        )
+        if selected_path and self._save_value(selected_path):
+            self.path_input.setText(selected_path)
+
+    def reset_values(self, value: str) -> None:
+        self.path_input.setText(value)
+
+
+type SaveSettingCallback = Callable[[str], bool]
+
+
 def create_control(
     model: BaseModel, section: str, key: str, value: SettingValue, is_hotkey: bool, save: SaveSetting
 ) -> QWidget:
     def save_value(new_value: SettingValue) -> None:
         save(model, section, key, new_value)
 
+    if key == "local_prefs_path" and isinstance(model, GeneralModel):
+        return LocalPrefsPathControl(str(value), lambda new_value: save(model, section, key, new_value))
     if key == "check_chest_tabs" and isinstance(model, GeneralModel):
         return QChestTabWidget(model, section, key, model.check_chest_tabs, save)
     if key == "max_stash_tabs":
@@ -60,7 +98,9 @@ def create_control(
 
 
 def reset_control(control: QWidget, value: SettingValue) -> None:
-    if isinstance(control, QChestTabWidget):
+    if isinstance(control, LocalPrefsPathControl):
+        control.reset_values(str(value))
+    elif isinstance(control, QChestTabWidget):
         control.reset_values(cast("list[int]", value))
     elif isinstance(control, QHotkeyWidget | SegmentedControl):
         control.reset_values(value)

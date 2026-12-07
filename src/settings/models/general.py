@@ -28,6 +28,12 @@ OVERLAY_FONT_SIZE_MAX = 20
 
 
 class GeneralModel(_IniBaseModel):
+    local_prefs_path: str = Field(
+        default="",
+        description="Optional path to Diablo IV's LocalPrefs.txt. Leave blank to detect it automatically.",
+        title="LocalPrefs.txt Path",
+        json_schema_extra={CATEGORY_KEY: SettingsCategory.SYSTEM},
+    )
     auto_use_temper_manuals: bool = Field(
         default=True,
         description="When using the loot filter, should found temper manuals be automatically used? Note: Will not work with stash open.",
