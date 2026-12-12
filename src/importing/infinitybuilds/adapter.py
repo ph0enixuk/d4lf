@@ -113,11 +113,11 @@ def import_infinitybuilds(request: ImportRequest, driver: WebDriver) -> ImportRe
     selection = request.variant_selection if request.options.multi_build else None
     variants = [variant for variant_id, variant in gear_variants if selection is None or variant_id in selection]
     variant_gear = [variant["gear"] + variant.get("talisman", []) for variant in variants]
-    resolved = _resolve_gear_data(driver, class_name, [piece for gear in variant_gear for piece in gear])
+    resolved = _resolve_gear_data(class_name, [piece for gear in variant_gear for piece in gear], referer=url)
     paragon_catalog: InfinityBuildsParagonCatalog | None = None
     if request.options.export_paragon:
         try:
-            paragon_catalog = fetch_infinitybuilds_paragon_catalog(driver)
+            paragon_catalog = fetch_infinitybuilds_paragon_catalog(url)
         except ValueError, ConnectionError:
             LOGGER.warning(
                 "Could not fetch InfinityBuilds paragon catalog data, skipping paragon export.", exc_info=True

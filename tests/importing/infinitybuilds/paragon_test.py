@@ -114,12 +114,12 @@ def test_extract_infinitybuilds_paragon_steps_keeps_rotation_index_mapping(rotat
 def test_fetch_infinitybuilds_paragon_catalog_builds_label_maps_from_both_datasets(mocker: MockerFixture) -> None:
     boards_response = {"paragon": {"boards": [{"id": "paragon-board::paragon-barb-00", "label": "Start"}]}}
     glyphs_response = {"paragon": {"glyphs": [{"id": "glyph::rare-016-dexterity-side", "label": "Exploit"}]}}
-    get_json_in_browser = mocker.patch(
-        "src.importing.infinitybuilds.paragon.get_json_in_browser", side_effect=[boards_response, glyphs_response]
+    get_json = mocker.patch(
+        "src.importing.infinitybuilds.paragon.get_json", side_effect=[boards_response, glyphs_response]
     )
-    catalog = fetch_infinitybuilds_paragon_catalog(mocker.Mock())
-    assert get_json_in_browser.call_args_list[0][0][1].endswith("paragon-boards.json")
-    assert get_json_in_browser.call_args_list[1][0][1].endswith("glyphs.json")
+    catalog = fetch_infinitybuilds_paragon_catalog("https://infinitybuilds.gg/build")
+    assert get_json.call_args_list[0].args[0].endswith("paragon-boards.json")
+    assert get_json.call_args_list[1].args[0].endswith("glyphs.json")
     assert catalog.board_labels == {"paragon-board::paragon-barb-00": "Start"}
     assert catalog.glyph_labels == {"glyph::rare-016-dexterity-side": "Exploit"}
 

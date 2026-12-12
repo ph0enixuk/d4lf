@@ -120,3 +120,11 @@ def test_config_tab_constructs_without_error(qapp, isolated_ini_loader: IniConfi
 
     tab = config_tab_class()
     tab.close()
+
+
+def test_existing_settings_without_chromium_path_keep_browser(isolated_ini_loader: IniConfigLoaderType) -> None:
+    params = isolated_ini_loader.user_dir / PARAMS_INI
+    params.write_text("[general]\nbrowser = firefox\n", encoding="utf-8")
+    isolated_ini_loader.load(notify=False)
+    assert isolated_ini_loader.general.browser == "firefox"
+    assert isolated_ini_loader.general.chromium_path == ""

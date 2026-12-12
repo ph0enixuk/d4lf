@@ -3,15 +3,22 @@ from typing import Never
 import pytest
 from selenium.common.exceptions import TimeoutException
 
-from src.importing.contracts import ImportRequest
+from src.importing.contracts import ImportRequest, ImportSourceError
 from src.importing.web import (
     get_json_in_browser,
     load_page,
     retry_browser_importer,
     retry_importer,
     retry_undetected_browser_importer,
+    setup_infinitybuilds_webdriver,
+    setup_undetected_webdriver,
+    setup_webdriver,
     validated_url,
 )
+from src.settings import BrowserType
+from tests.settings import conftest as settings_fixtures
+
+isolated_ini_loader = settings_fixtures.isolated_ini_loader
 
 
 def test_get_json_in_browser_retries_until_ok_and_parses_body(mocker) -> None:
@@ -61,7 +68,8 @@ def test_retry_browser_importer_closes_its_browser_after_exhausting_retries(mock
     driver.quit.assert_called_once_with()
 
 
-def test_retry_undetected_browser_importer_uses_undetected_browser(mocker) -> None:
+def test_retry_undetected_browser_importer_uses_undetected_browser(mocker, isolated_ini_loader) -> None:
+    isolated_ini_loader.general.chromium_path = ""
     driver = mocker.Mock()
     setup = mocker.patch("src.importing.web.setup_undetected_webdriver", return_value=driver)
     request = ImportRequest("https://example.invalid")
@@ -116,3 +124,60 @@ def test_load_page_waits_for_each_condition_then_parses(mocker) -> None:
     assert wait.until.call_count == 3
     assert wait.until.call_args.args == (ready,)
     assert page.findtext(".//p") == "hi"
+
+
+@pytest.mark.parametrize("name", ["chrome.exe", "chromium.exe"])
+def test_infinitybuilds_chromium(mocker, mock_ini_loader, tmp_path, name) -> None:
+    executable = tmp_path / name
+    executable.touch()
+    mocker.patch.object(mock_ini_loader.general, "chromium_path", str(executable))
+    driver = mocker.patch("src.importing.web.Driver")
+    setup_infinitybuilds_webdriver()
+    driver.assert_called_once_with(uc=True, headless=True, binary_location=str(executable))
+    driver.reset_mock()
+    setup_undetected_webdriver()
+    driver.assert_called_once_with(uc=True, headless=True)
+
+
+@pytest.mark.parametrize("name", ["missing/chrome.exe", "msedge.exe", "firefox.exe", "chrome.txt"])
+def test_invalid_chromium(mocker, mock_ini_loader, tmp_path, name) -> None:
+    executable = tmp_path / name
+    if executable.parent.exists():
+        executable.touch()
+    mocker.patch.object(mock_ini_loader.general, "chromium_path", str(executable))
+    driver = mocker.patch("src.importing.web.Driver")
+    with pytest.raises(ImportSourceError, match="Chromium Executable"):
+        setup_infinitybuilds_webdriver()
+    driver.assert_not_called()
+
+
+def test_automatic_chromium_failure(mocker, mock_ini_loader, caplog) -> None:
+    mocker.patch.object(mock_ini_loader.general, "chromium_path", "")
+    error = Exception("Chrome not found! Install it first!")
+    driver = mocker.patch("src.importing.web.Driver", side_effect=error)
+    with pytest.raises(ImportSourceError, match=r"Automatic discovery failed.*General.*Chromium Executable") as caught:
+        setup_infinitybuilds_webdriver()
+    assert caught.value.__cause__ is error
+    assert "Chrome not found" in caplog.text
+    driver.assert_called_once_with(uc=True, headless=True)
+
+
+def test_configured_startup_failure_is_logged_without_fallback(mocker, mock_ini_loader, tmp_path, caplog) -> None:
+    executable = tmp_path / "chrome.exe"
+    executable.touch()
+    mocker.patch.object(mock_ini_loader.general, "chromium_path", str(executable))
+    driver = mocker.patch("src.importing.web.Driver", side_effect=OSError("startup failed"))
+    with pytest.raises(ImportSourceError, match="configured executable"):
+        setup_infinitybuilds_webdriver()
+    driver.assert_called_once()
+    assert "Chromium Executable" in caplog.text
+    assert "startup failed" in caplog.text
+
+
+@pytest.mark.parametrize("browser", [BrowserType.chrome, BrowserType.edge, BrowserType.firefox])
+def test_ordinary_webdriver_ignores_chromium_path(mocker, mock_ini_loader, browser) -> None:
+    mocker.patch.object(mock_ini_loader.general, "browser", browser)
+    mocker.patch.object(mock_ini_loader.general, "chromium_path", "invalid.exe")
+    constructor = mocker.patch(f"src.importing.web.webdriver.{browser.name.title()}")
+    assert setup_webdriver() is constructor.return_value
+    assert not constructor.call_args.kwargs["options"].binary_location

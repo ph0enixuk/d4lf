@@ -121,8 +121,9 @@ def test_infinitybuilds_reports_cloudflare_access_failures(importer, page_source
         importer(ImportRequest("https://infinitybuilds.gg/en/builds/barbarian-example"))
 
 
+@pytest.mark.parametrize("catalog_error", [None, ConnectionError("offline"), ValueError("invalid JSON")])
 def test_import_infinitybuilds_saves_one_profile_per_variant_and_resolves_gear_once(
-    mock_ini_loader, mocker: MockerFixture
+    mock_ini_loader, mocker: MockerFixture, catalog_error, caplog
 ) -> None:
     GameCatalog()
     variants = [
@@ -147,12 +148,11 @@ def test_import_infinitybuilds_saves_one_profile_per_variant_and_resolves_gear_o
             }
         }
     }
-    get_json_in_browser = mocker.patch(
-        "src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=response
-    )
+    get_json = mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=response)
     mocker.patch(
         "src.importing.infinitybuilds.adapter.fetch_infinitybuilds_paragon_catalog",
         return_value=InfinityBuildsParagonCatalog(board_labels={}, glyph_labels={}),
+        side_effect=catalog_error,
     )
     profile_store = mocker.Mock()
     profile_store.save_new.side_effect = lambda **kwargs: SimpleNamespace(file_name=kwargs["file_name"])
@@ -165,9 +165,13 @@ def test_import_infinitybuilds_saves_one_profile_per_variant_and_resolves_gear_o
     assert result.source_name == "infinitybuilds"
     assert result.selected_variant == "Variant One"
     assert result.saved_file_names == ("infinitybuilds_variant_one", "infinitybuilds_variant_two")
-    assert result.paragon is not None
-    assert get_json_in_browser.call_count == 1
-    assert "itemIds=item-chest-1%2Citem-chest-2" in get_json_in_browser.call_args[0][1]
+    if catalog_error:
+        assert result.paragon is None
+        assert "skipping paragon export" in caplog.text
+    else:
+        assert result.paragon is not None
+    assert get_json.call_count == 1
+    assert "itemIds=item-chest-1%2Citem-chest-2" in get_json.call_args.args[0]
     assert profile_store.save_new.call_count == 2
 
 
@@ -198,7 +202,7 @@ def test_import_infinitybuilds_skips_runeword_unique_aspect_but_keeps_supported_
             }
         }
     }
-    mocker.patch("src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=response)
+    mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=response)
     profile_store = mocker.Mock()
     profile_store.save_new.side_effect = lambda **kwargs: SimpleNamespace(file_name=kwargs["file_name"])
     mocker.patch("src.profiles.ProfileDocumentStore.default", return_value=profile_store)
@@ -233,7 +237,7 @@ def test_import_infinitybuilds_skips_unknown_unique_aspect_but_keeps_supported_a
         }
     ]
     driver = _ImportDriver(_page_source("necromancer", variants))
-    mocker.patch("src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=unknown_unique_catalog)
+    mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=unknown_unique_catalog)
     profile_store = ProfileDocumentStore(profiles_dir=tmp_path, full_dump=False)
     original_profile = tmp_path / "Cow_King.yaml"
     original_contents = "AspectUpgrades: [accelerating]\n"
@@ -284,9 +288,7 @@ def test_import_infinitybuilds_imports_talisman_charms_and_seal(
         },
     ]
     driver = _ImportDriver(_page_source("barbarian", variants))
-    get_json_in_browser = mocker.patch(
-        "src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=talisman_catalog
-    )
+    get_json = mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=talisman_catalog)
     profile_store = mocker.Mock()
     profile_store.save_new.side_effect = lambda **kwargs: SimpleNamespace(file_name=kwargs["file_name"])
     mocker.patch("src.profiles.ProfileDocumentStore.default", return_value=profile_store)
@@ -305,7 +307,7 @@ def test_import_infinitybuilds_imports_talisman_charms_and_seal(
     seals = [seal for group in profile.seals for seal in group.root.values()]
     assert len(seals) == 1
     assert [rarity.value for rarity in seals[0].rarities] == ["legendary"]
-    called_url = get_json_in_browser.call_args.args[1]
+    called_url = get_json.call_args.args[0]
     assert "Talisman_Charm_Set_Barb_01_03" in called_url
     assert "item-talisman-seal-qst-skovos-atanos-mephisto-itm" in called_url
 
@@ -322,7 +324,7 @@ def test_import_infinitybuilds_matches_item_type_for_qualified_slot(mock_ini_loa
             }
         }
     }
-    mocker.patch("src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=response)
+    mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=response)
     profile_store = mocker.Mock()
     profile_store.save_new.side_effect = lambda **kwargs: SimpleNamespace(file_name=kwargs["file_name"])
     mocker.patch("src.profiles.ProfileDocumentStore.default", return_value=profile_store)

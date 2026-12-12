@@ -20,14 +20,17 @@ if TYPE_CHECKING:
 MAX_SEGMENTED_CONTROL_OPTIONS = 3
 
 
-class LocalPrefsPathControl(QWidget):
-    def __init__(self, value: str, save_value: SaveSettingCallback) -> None:
+class FilePathControl(QWidget):
+    def __init__(self, value: str, save_value: SaveSettingCallback, *, chromium: bool) -> None:
         super().__init__()
         self._save_value = save_value
+        self._chromium = chromium
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.path_input = QLineEdit(value)
-        self.path_input.setPlaceholderText("Automatically detect LocalPrefs.txt")
+        self.path_input.setPlaceholderText(
+            "Automatically detect Chromium" if chromium else "Automatically detect LocalPrefs.txt"
+        )
         self.path_input.editingFinished.connect(lambda: self._save_value(self.path_input.text()))
         layout.addWidget(self.path_input, stretch=1)
         browse_button = QPushButton("Browse")
@@ -38,11 +41,16 @@ class LocalPrefsPathControl(QWidget):
         configured_path = Path(self.path_input.text()) if self.path_input.text() else None
         if configured_path is not None and configured_path.parent.is_dir():
             start_directory = configured_path.parent
+        elif self._chromium:
+            start_directory = Path.home()
         else:
             documents = (Path.home() / name for name in ("Documents", "OneDrive/Documents", "OneDrive/MyDocuments"))
             start_directory = next((path for path in documents if path.is_dir()), Path.home())
         selected_path, _ = QFileDialog.getOpenFileName(
-            self, "Select Diablo IV LocalPrefs.txt", str(start_directory), "LocalPrefs.txt (LocalPrefs.txt)"
+            self,
+            "Select Chromium executable" if self._chromium else "Select Diablo IV LocalPrefs.txt",
+            str(start_directory),
+            "Chromium (chrome.exe chromium.exe)" if self._chromium else "LocalPrefs.txt (LocalPrefs.txt)",
         )
         if selected_path and self._save_value(selected_path):
             self.path_input.setText(selected_path)
@@ -60,8 +68,10 @@ def create_control(
     def save_value(new_value: SettingValue) -> None:
         save(model, section, key, new_value)
 
-    if key == "local_prefs_path" and isinstance(model, GeneralModel):
-        return LocalPrefsPathControl(str(value), lambda new_value: save(model, section, key, new_value))
+    if key in {"local_prefs_path", "chromium_path"} and isinstance(model, GeneralModel):
+        return FilePathControl(
+            str(value), lambda new_value: save(model, section, key, new_value), chromium=key == "chromium_path"
+        )
     if key == "check_chest_tabs" and isinstance(model, GeneralModel):
         return QChestTabWidget(model, section, key, model.check_chest_tabs, save)
     if key == "max_stash_tabs":
@@ -98,7 +108,7 @@ def create_control(
 
 
 def reset_control(control: QWidget, value: SettingValue) -> None:
-    if isinstance(control, LocalPrefsPathControl):
+    if isinstance(control, FilePathControl):
         control.reset_values(str(value))
     elif isinstance(control, QChestTabWidget):
         control.reset_values(cast("list[int]", value))

@@ -6,8 +6,8 @@ from urllib.parse import urlencode
 
 from src.importing.filters import affix_dict_for_item_type
 from src.importing.infinitybuilds._talisman import _catalog_items_by_id, _parse_talisman_gear
+from src.importing.infinitybuilds.client import get_json
 from src.importing.infinitybuilds.models import _ResolvedGearData
-from src.importing.web import get_json_in_browser
 from src.item import Affix, AffixType
 from src.perception import clean_str, closest_match, correct_name
 
@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     import lxml.html
-    from selenium.webdriver.remote.webdriver import WebDriver
 
     from src.game_data import ItemType
     from src.importing.infinitybuilds.models import (
@@ -79,14 +78,14 @@ def _catalog_ids(gear: Sequence[_GearPiece], key: Literal["itemId", "aspectId"])
     return ",".join(sorted({_canonical_catalog_id(piece[key]) for piece in gear if key in piece}))
 
 
-def _resolve_gear_data(driver: WebDriver, class_name: str, gear: Sequence[_GearPiece]) -> _ResolvedGearData:
+def _resolve_gear_data(class_name: str, gear: Sequence[_GearPiece], *, referer: str) -> _ResolvedGearData:
     ids = {
         "itemIds": _catalog_ids(gear, "itemId"),
         "aspectIds": _catalog_ids(gear, "aspectId"),
         "affixIds": ",".join(sorted({affix["affixId"] for piece in gear for affix in piece.get("affixes", [])})),
     }
     params = {"classId": class_name, "mode": "view", "shape": "2", "locale": "en"} | {k: v for k, v in ids.items() if v}
-    response = get_json_in_browser(driver, f"{TOOLS_API_BASE_URL}?{urlencode(params)}")
+    response = get_json(f"{TOOLS_API_BASE_URL}?{urlencode(params)}", referer=referer)
     catalog = cast("dict[str, dict[str, GearCatalog]]", response)["dataset"]["gear"]
     return _ResolvedGearData(
         items=_catalog_items_by_id(catalog.get("items", [])),

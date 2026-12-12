@@ -1,6 +1,7 @@
 import json
 import typing
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import lxml.html
 import pytest
@@ -192,18 +193,20 @@ def test_resolve_gear_data_queries_view_endpoint_with_unique_sorted_ids(mocker: 
             }
         }
     }
-    get_json_in_browser = mocker.patch(
-        "src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=response
-    )
+    get_json = mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=response)
 
-    resolved = _resolve_gear_data(mocker.Mock(), "barbarian", gear)
+    resolved = _resolve_gear_data("barbarian", gear, referer="https://infinitybuilds.gg/build")
 
-    called_url = get_json_in_browser.call_args[0][1]
-    assert "classId=barbarian" in called_url
-    assert "mode=view" in called_url
-    assert "itemIds=item-1%2Citem-2" in called_url
-    assert "aspectIds=aspect-1" in called_url
-    assert "affixIds=affix-1%2Caffix-2" in called_url
+    called_url = get_json.call_args.args[0]
+    assert parse_qs(urlsplit(called_url).query) == {
+        "classId": ["barbarian"],
+        "mode": ["view"],
+        "shape": ["2"],
+        "locale": ["en"],
+        "itemIds": ["item-1,item-2"],
+        "aspectIds": ["aspect-1"],
+        "affixIds": ["affix-1,affix-2"],
+    }
     assert resolved.items["item-1"]["label"] == "Item One"
     assert resolved.aspects["aspect-1"]["label"] == "Aspect One"
     assert resolved.affixes["affix-2"]["label"] == "Affix Two"
@@ -257,7 +260,7 @@ def test_import_infinitybuilds_maps_gear_and_aspect_upgrades(mock_ini_loader, mo
             }
         }
     }
-    mocker.patch("src.importing.infinitybuilds.extraction.get_json_in_browser", return_value=response)
+    mocker.patch("src.importing.infinitybuilds.extraction.get_json", return_value=response)
 
     captured_profile = {}
 

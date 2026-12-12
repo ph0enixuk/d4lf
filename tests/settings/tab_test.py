@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QLineEdit, QMessageBox, QPushButton
 
 from src.app.startup import get_d4_local_prefs_file
 from src.settings import SettingsCategory
-from src.settings.controls import LocalPrefsPathControl
+from src.settings.controls import FilePathControl
 from src.settings.tab import ConfigTab
 from src.settings.widgets import QChestTabWidget
 
@@ -24,7 +24,7 @@ def test_config_tab_can_be_constructed(tab: ConfigTab) -> None:
 def test_local_prefs_browse_selection_saves_path(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
     selected_path = str(tmp_path / "LocalPrefs.txt")
     control = tab.rows["general", "local_prefs_path"].control
-    assert isinstance(control, LocalPrefsPathControl)
+    assert isinstance(control, FilePathControl)
     monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: (selected_path, ""))
 
     next(button for button in control.findChildren(QPushButton) if button.text() == "Browse").click()
@@ -39,7 +39,7 @@ def test_local_prefs_browse_cancel_keeps_existing_path(
     existing_path = str(tmp_path / "existing" / "LocalPrefs.txt")
     tab.save(isolated_ini_loader.general, "general", "local_prefs_path", existing_path)
     control = tab.rows["general", "local_prefs_path"].control
-    assert isinstance(control, LocalPrefsPathControl)
+    assert isinstance(control, FilePathControl)
     control.path_input.setText(existing_path)
     monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: ("", ""))
 
@@ -58,7 +58,7 @@ def test_clearing_local_prefs_path_restores_automatic_detection(
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     tab.save(isolated_ini_loader.general, "general", "local_prefs_path", str(tmp_path / "manual.txt"))
     control = tab.rows["general", "local_prefs_path"].control
-    assert isinstance(control, LocalPrefsPathControl)
+    assert isinstance(control, FilePathControl)
     control.path_input.clear()
     control.path_input.editingFinished.emit()
 
@@ -137,3 +137,19 @@ def test_reset_category_restores_defaults_of_that_category_only(tab: ConfigTab, 
     assert getattr(model, hotkey_row.key) == default
     assert isolated_ini_loader.general.mark_as_favorite is False
     assert other_row.group is not hotkey_row.group
+
+
+def test_chromium_browse_and_reload(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
+    assert isolated_ini_loader.general.chromium_path == ""
+    executable = tmp_path / "chrome.exe"
+    executable.touch()
+    control = tab.rows["general", "chromium_path"].control
+    monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: (str(executable), ""))
+    next(button for button in control.findChildren(QPushButton) if button.text() == "Browse").click()
+    isolated_ini_loader.load(notify=False)
+    assert isolated_ini_loader.general.chromium_path == str(executable)
+    field = control.findChild(QLineEdit)
+    assert field is not None
+    field.clear()
+    field.editingFinished.emit()
+    assert isolated_ini_loader.general.chromium_path == ""

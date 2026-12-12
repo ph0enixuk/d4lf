@@ -1,16 +1,14 @@
 import dataclasses
 from typing import TYPE_CHECKING, cast
 
+from src.importing.infinitybuilds.client import get_json
 from src.importing.paragon import class_prefixed_slug
-from src.importing.web import get_json_in_browser
 from src.paragon import NODES_LEN
 from src.paragon import class_slug_from_name as _class_slug_from_name
 from src.paragon import rotation_info_quarter_turn as _rotation_info_quarter_turn
 from src.paragon import transform_flat_index as _transform_flat_index
 
 if TYPE_CHECKING:
-    from selenium.webdriver.remote.webdriver import WebDriver
-
     from src.importing.infinitybuilds.models import ParagonData
     from src.type_aliases import JsonObject
 
@@ -23,16 +21,16 @@ class InfinityBuildsParagonCatalog:
     glyph_labels: dict[str, str]
 
 
-def _fetch_labels(driver: WebDriver, dataset: str, key: str) -> dict[str, str]:
-    data = get_json_in_browser(driver, f"{INFINITYBUILDS_DATASETS_BASE_URL}/{dataset}.json")
+def _fetch_labels(referer: str, dataset: str, key: str) -> dict[str, str]:
+    data = get_json(f"{INFINITYBUILDS_DATASETS_BASE_URL}/{dataset}.json", referer=referer)
     entries = cast("dict[str, dict[str, list[dict[str, str]]]]", data)["paragon"][key]
     return {entry["id"]: entry.get("label", "") for entry in entries}
 
 
-def fetch_infinitybuilds_paragon_catalog(driver: WebDriver) -> InfinityBuildsParagonCatalog:
+def fetch_infinitybuilds_paragon_catalog(referer: str) -> InfinityBuildsParagonCatalog:
     return InfinityBuildsParagonCatalog(
-        board_labels=_fetch_labels(driver, "paragon-boards", "boards"),
-        glyph_labels=_fetch_labels(driver, "glyphs", "glyphs"),
+        board_labels=_fetch_labels(referer, "paragon-boards", "boards"),
+        glyph_labels=_fetch_labels(referer, "glyphs", "glyphs"),
     )
 
 

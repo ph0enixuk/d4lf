@@ -3,6 +3,7 @@ import json
 import logging
 import time
 from http import HTTPStatus
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 import httpx2
@@ -17,6 +18,7 @@ from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.wait import WebDriverWait
 from seleniumbase import Driver
 
+from src.importing.contracts import ImportSourceError
 from src.settings import BrowserType, get_settings
 
 if TYPE_CHECKING:
@@ -141,7 +143,7 @@ def _with_browser[R](
 ) -> Callable[[ImportRequest], R]:
     @functools.wraps(func)
     def wrapper(request: ImportRequest) -> R:
-        driver = setup_undetected_webdriver() if undetected else setup_webdriver()
+        driver = setup_infinitybuilds_webdriver() if undetected else setup_webdriver()
         try:
             return _retry_twice(lambda: func(request, driver))
         finally:
@@ -184,5 +186,32 @@ def setup_webdriver(*, page_load_strategy: PageLoadStrategy = PageLoadStrategy.n
             return webdriver.Firefox(options=options)
 
 
-def setup_undetected_webdriver() -> WebDriver:
+def setup_undetected_webdriver(*, binary_location: str | None = None) -> WebDriver:
+    if binary_location is not None:
+        return Driver(uc=True, headless=True, binary_location=binary_location)
     return Driver(uc=True, headless=True)
+
+
+def setup_infinitybuilds_webdriver() -> WebDriver:
+    configured = get_settings().general.chromium_path.strip()
+    reason = "InfinityBuilds requires compatible Chromium to load its protected build page."
+    hint = "Select chrome.exe or chromium.exe in General settings under System & Paths > Chromium Executable."
+    if configured:
+        path = Path(configured)
+        if not path.is_absolute() or path.name.lower() not in {"chrome.exe", "chromium.exe"} or not path.is_file():
+            LOGGER.error(message := f"{reason} Invalid configured path: {configured}. {hint}")
+            raise ImportSourceError(message)
+        configured = str(path.with_name(path.name.lower()))
+    try:
+        if configured:
+            return setup_undetected_webdriver(binary_location=configured)
+        return setup_undetected_webdriver()
+    except Exception as error:
+        if configured:
+            detail = f"Could not start the configured executable {configured}."
+        elif "chrome not found" in str(error).lower() or "binary location must be a string" in str(error).lower():
+            detail = "Automatic discovery failed."
+        else:
+            detail = "Chromium failed to start with automatic discovery."
+        LOGGER.exception(message := f"{reason} {detail} {hint}")
+        raise ImportSourceError(message) from error

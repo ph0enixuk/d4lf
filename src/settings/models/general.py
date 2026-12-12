@@ -46,6 +46,12 @@ class GeneralModel(_IniBaseModel):
         title="Browser",
         json_schema_extra={CATEGORY_KEY: SettingsCategory.SYSTEM},
     )
+    chromium_path: str = Field(
+        default="",
+        description="Select chrome.exe or chromium.exe for InfinityBuilds. Leave blank for automatic discovery.",
+        title="Chromium Executable",
+        json_schema_extra={CATEGORY_KEY: SettingsCategory.SYSTEM},
+    )
     check_chest_tabs: list[int] = Field(
         default=[0, 1],
         description="Which stash tabs to check. Note: All tabs available (6 or 7) must be unlocked!",
