@@ -55,14 +55,8 @@ def test_grab_discards_frame_captured_before_window_restart(camera, mocker) -> N
 @pytest.mark.parametrize(
     ("resolution", "expected_rois"),
     [
-        (
-            "2560x1440",
-            ((1690, 962, 809, 324), (61, 358, 816, 648), (777, 110, 83, 974)),
-        ),
-        (
-            "1920x1080",
-            ((1268, 722, 607, 243), (46, 269, 612, 486), (583, 82, 62, 731)),
-        ),
+        ("2560x1440", ((1690, 962, 809, 324), (61, 358, 816, 648), (777, 110, 83, 974))),
+        ("1920x1080", ((1268, 722, 607, 243), (46, 269, 612, 486), (583, 82, 62, 731))),
     ],
 )
 def test_window_readiness_waits_for_coordinate_scaling_before_inventory_construction(

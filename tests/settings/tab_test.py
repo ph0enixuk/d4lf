@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QLineEdit, QMessageBox, QPushButton
 
 from src.app.startup import get_d4_local_prefs_file
 from src.settings import SettingsCategory
+from src.settings.controls import LocalPrefsPathControl
 from src.settings.tab import ConfigTab
 from src.settings.widgets import QChestTabWidget
 
@@ -23,6 +24,7 @@ def test_config_tab_can_be_constructed(tab: ConfigTab) -> None:
 def test_local_prefs_browse_selection_saves_path(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
     selected_path = str(tmp_path / "LocalPrefs.txt")
     control = tab.rows["general", "local_prefs_path"].control
+    assert isinstance(control, LocalPrefsPathControl)
     monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: (selected_path, ""))
 
     next(button for button in control.findChildren(QPushButton) if button.text() == "Browse").click()
@@ -31,10 +33,13 @@ def test_local_prefs_browse_selection_saves_path(tab: ConfigTab, isolated_ini_lo
     assert control.path_input.text() == selected_path
 
 
-def test_local_prefs_browse_cancel_keeps_existing_path(tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path) -> None:
+def test_local_prefs_browse_cancel_keeps_existing_path(
+    tab: ConfigTab, isolated_ini_loader, monkeypatch, tmp_path
+) -> None:
     existing_path = str(tmp_path / "existing" / "LocalPrefs.txt")
     tab.save(isolated_ini_loader.general, "general", "local_prefs_path", existing_path)
     control = tab.rows["general", "local_prefs_path"].control
+    assert isinstance(control, LocalPrefsPathControl)
     control.path_input.setText(existing_path)
     monkeypatch.setattr("src.settings.controls.QFileDialog.getOpenFileName", lambda *_args: ("", ""))
 
@@ -53,6 +58,7 @@ def test_clearing_local_prefs_path_restores_automatic_detection(
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     tab.save(isolated_ini_loader.general, "general", "local_prefs_path", str(tmp_path / "manual.txt"))
     control = tab.rows["general", "local_prefs_path"].control
+    assert isinstance(control, LocalPrefsPathControl)
     control.path_input.clear()
     control.path_input.editingFinished.emit()
 
