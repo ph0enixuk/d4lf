@@ -5,6 +5,7 @@ import time
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from src.app.startup import check_for_proper_tts_configuration
+from src.app.tts_warning import TtsWarning
 from src.autoupdater import notify_if_update
 from src.settings import get_settings
 
@@ -22,10 +23,20 @@ class BackendWorker(QObject):
     finished = pyqtSignal()  # ty: ignore[missing-argument]  # PyQt6 stub bug, see #912
     script_handler = None
 
+    def __init__(self) -> None:
+        super().__init__()
+        self.tts_warning = TtsWarning()
+
     def run(self) -> None:
+        try:
+            self._run()
+        finally:
+            self.tts_warning.close()
+            self.finished.emit()
+
+    def _run(self) -> None:
         if sys.platform != "win32":
             LOGGER.info("GUI-only mode is active on non-Windows. Backend runtime is disabled.")
-            self.finished.emit()
             return
 
         start_connection()
@@ -41,9 +52,10 @@ class BackendWorker(QObject):
         time.sleep(0.5)
 
         self.script_handler = ScriptHandler()
-        check_for_proper_tts_configuration()
+        missing_prefs = check_for_proper_tts_configuration()
+        if missing_prefs:
+            self.tts_warning.missing_prefs()
         Overlay().run()
-        self.finished.emit()
 
 
 def run_backend() -> None:

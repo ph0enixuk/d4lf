@@ -29,6 +29,8 @@ from .text import clean_str, closest_match, correct_name
 from .tooltip import DescrDetection, find_descr, find_descr_with_diagnostics, get_separator_match_in_crop
 
 Publisher = _listener.Publisher
+subscribe_tts = _listener.subscribe_tts
+unsubscribe_tts = _listener.unsubscribe_tts
 
 
 def read_latest_item() -> Item | None:
@@ -118,7 +120,9 @@ __all__ = [
     "screenshot",
     "search",
     "start_connection",
+    "subscribe_tts",
     "to_grid",
+    "unsubscribe_tts",
     "update_window_position",
     "window_to_monitor",
 ]

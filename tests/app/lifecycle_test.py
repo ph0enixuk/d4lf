@@ -1,8 +1,10 @@
 import logging
 from collections import UserList
+from types import SimpleNamespace
 from typing import override
 
 import pytest
+from PyQt6.QtCore import QEvent
 from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
@@ -22,7 +24,7 @@ def test_lifecycle_is_a_qt_main_window_subclass() -> None:
     assert issubclass(UnifiedWindowLifecycle, QMainWindow)
 
 
-def test_close_event_preserves_existing_handler_registration(qapp: QApplication, monkeypatch) -> None:
+def test_close_event_preserves_existing_handler_registration(qapp: QApplication, monkeypatch, mocker) -> None:
     class TrackingHandlerList(UserList[JsonValue]):
         was_cleared = False
 
@@ -35,6 +37,14 @@ def test_close_event_preserves_existing_handler_registration(qapp: QApplication,
     monkeypatch.setattr(logging, "_handlerList", handler_list)
     monkeypatch.setattr(UnifiedMainWindow, "__init__", QMainWindow.__init__)
     window = UnifiedMainWindow()
+    warning = mocker.Mock()
+    monkeypatch.setattr(window, "worker", SimpleNamespace(tts_warning=warning), raising=False)
+    monkeypatch.setattr(window, "isMinimized", lambda: True)
+    monkeypatch.setattr(window, "activity_tab", mocker.Mock(), raising=False)
+    hide = mocker.patch.object(window, "hide")
+    window.changeEvent(QEvent(QEvent.Type.WindowStateChange))
+    hide.assert_called_once()
+    warning.close.assert_not_called()
     window._child_windows = {}
     window.console_handler = QtLogHandler()
     monkeypatch.setattr(UnifiedMainWindow, "save_geometry", lambda _self: None)
@@ -44,6 +54,7 @@ def test_close_event_preserves_existing_handler_registration(qapp: QApplication,
 
     try:
         window.closeEvent(QCloseEvent())
+        warning.close.assert_called_once()
 
         assert handler in root_logger.handlers
         assert not handler_list.was_cleared

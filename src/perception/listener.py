@@ -17,6 +17,10 @@ from src.perception import backend
 class ListenerState:
     connected: bool = False
     last_item: list[str] = field(default_factory=list)
+    pipe_ready: bool = False
+    ever_connected: bool = False
+    observers: set[Callable[[bool, bool], None]] = field(default_factory=set)
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 STATE = ListenerState()
@@ -111,12 +115,40 @@ class Publisher:
             self._info_subscribers.discard(subscriber)
 
 
+def subscribe_tts(observer: Callable[[bool, bool], None]) -> tuple[bool, bool]:
+    with STATE.lock:
+        STATE.observers.add(observer)
+        return STATE.pipe_ready, STATE.ever_connected
+
+
+def unsubscribe_tts(observer: Callable[[bool, bool], None]) -> bool:
+    with STATE.lock:
+        STATE.observers.discard(observer)
+        return STATE.ever_connected
+
+
+def _update_lifecycle(*, pipe_ready: bool, connected: bool) -> None:
+    with STATE.lock:
+        STATE.pipe_ready = pipe_ready
+        STATE.connected = connected
+        STATE.ever_connected |= connected
+        snapshot = STATE.pipe_ready, STATE.ever_connected
+        observers = tuple(STATE.observers)
+    for observer in observers:
+        try:
+            observer(*snapshot)
+        except Exception:
+            LOGGER.exception("TTS lifecycle observer failed")
+
+
 def set_connected(value: bool) -> None:
-    STATE.connected = value
+    _update_lifecycle(pipe_ready=value, connected=value)
 
 
 def create_pipe() -> HANDLEType:
-    return backend.create_pipe(LOGGER)
+    handle = backend.create_pipe(LOGGER)
+    _update_lifecycle(pipe_ready=True, connected=False)
+    return handle
 
 
 def read_pipe() -> None:
@@ -124,4 +156,6 @@ def read_pipe() -> None:
 
 
 def start_connection() -> None:
+    with STATE.lock:
+        STATE.pipe_ready = STATE.ever_connected = False
     backend.start_connection(Publisher().find_item, read_pipe, LOGGER)

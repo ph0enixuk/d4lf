@@ -1,9 +1,9 @@
 import logging
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from PyQt6.QtCore import QSize, Qt, QThread, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QIcon
+from PyQt6.QtGui import QCloseEvent, QDesktopServices, QIcon
 from PyQt6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -53,6 +53,7 @@ def _show_status(indicator: QLabel, name: str, state: bool | None, on_text: str,
 
 
 class UnifiedMainWindow(UnifiedWindowLifecycle):
+    worker: BackendWorker | None = None
     profile_load_report_signal = pyqtSignal(object)  # ty: ignore[missing-argument]  # PyQt6 stub bug, see #912
     settings_load_error_signal = pyqtSignal(object)  # ty: ignore[missing-argument]  # PyQt6 stub bug, see #912
 
@@ -175,10 +176,19 @@ class UnifiedMainWindow(UnifiedWindowLifecycle):
         Filter().register_profile_failure_listener(self.profile_load_report_signal.emit)
         self._backend_thread = QThread()
         self.worker = BackendWorker()
+        app = QApplication.instance()
+        if app:
+            app.aboutToQuit.connect(self.worker.tts_warning.close)
         self.worker.moveToThread(self._backend_thread)
         self._backend_thread.started.connect(self.worker.run)
         self.worker.finished.connect(self._backend_thread.quit)
         self._backend_thread.start()
+
+    @override
+    def closeEvent(self, a0: QCloseEvent | None) -> None:
+        if self.worker:
+            self.worker.tts_warning.close()
+        super().closeEvent(a0)
 
     def _on_profile_load_report(self, report: ProfileLoadReport) -> None:
         self.tray_icon.showMessage("D4LF profile loading", report.message, QSystemTrayIcon.MessageIcon.Warning, 10000)

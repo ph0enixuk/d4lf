@@ -26,7 +26,7 @@ def prepare_runtime_directories() -> None:
     (get_settings().user_dir / "profiles").mkdir(parents=True, exist_ok=True)
 
 
-def check_for_proper_tts_configuration() -> None:
+def check_for_proper_tts_configuration() -> bool:
     d4_dir = next(
         (
             Path(proc.exe()).parent
@@ -70,20 +70,16 @@ def check_for_proper_tts_configuration() -> None:
     settings = get_settings()
     if settings.advanced_options.disable_tts_warning:
         LOGGER.debug("Disable TTS warning is enabled, skipping TTS local prefs check")
-        return
+        return False
     local_prefs = get_d4_local_prefs_file()
     if local_prefs is None:
-        LOGGER.warning(
-            "Unable to find a Diablo 4 local prefs file. Can't automatically check if TTS is configured properly in-game. "
-            "If d4lf is working without issue for you, you can disable this warning by enabling 'disable_tts_warning' in the Advanced settings."
-        )
-        return
+        return True
 
     try:
         prefs = local_prefs.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
         LOGGER.error("Unable to read Diablo 4 LocalPrefs.txt at %s: %s", local_prefs, error)
-        return
+        return False
     if 'UseScreenReader "1"' not in prefs:
         LOGGER.error(
             f"Use Screen Reader is not enabled in Accessibility Settings in D4. No items will be read. Read more about initial setup here: {SETUP_INSTRUCTIONS_URL}"
@@ -96,6 +92,7 @@ def check_for_proper_tts_configuration() -> None:
         LOGGER.error(
             "A font scale set to Large is not supported when using the highlight matches vision mode. Change to medium or small in the graphics options, or use the fast vision mode."
         )
+    return False
 
 
 def get_d4_local_prefs_file() -> Path | None:
